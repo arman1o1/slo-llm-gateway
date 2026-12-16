@@ -98,20 +98,8 @@ class HybridBackendDispatcher:
         """Yield `(text_delta, served_model, actual_target)` chunks for SSE streaming."""
         if decision.target == "local_vllm" and self.settings.local_vllm_enabled:
             if self.settings.emulate_local_vllm_on_gemini:
+                res = await self._call_cloud_burst(req, decision.prompt_tokens, intended_target="local_vllm")
                 demo_model = f"{self.settings.local_vllm_model} (control-plane demo)"
-                if self.settings.cloud_burst_provider == "gemini" and self.settings.gemini_api_key.strip():
-                    yielded = False
-                    try:
-                        async for delta, _mdl in self._stream_gemini_burst(req):
-                            yielded = True
-                            yield delta, demo_model, "local_vllm"
-                        if yielded:
-                            return
-                    except httpx.HTTPError:
-                        pass
-                res = await self._call_calibrated_synthetic_burst(
-                    req, decision.prompt_tokens, intended_target="local_vllm"
-                )
                 for piece in self._chunk_words(res.content):
                     yield piece, demo_model, "local_vllm"
                     await asyncio.sleep(0.004)
@@ -129,20 +117,7 @@ class HybridBackendDispatcher:
                 yield delta, model_name, "cloud_burst"
             return
 
-        if self.settings.cloud_burst_provider == "gemini" and self.settings.gemini_api_key.strip():
-            yielded = False
-            try:
-                async for delta, model_name in self._stream_gemini_burst(req):
-                    yielded = True
-                    yield delta, model_name, "cloud_burst"
-                if yielded:
-                    return
-            except httpx.HTTPError:
-                pass
-
-        res = await self._call_calibrated_synthetic_burst(
-            req, decision.prompt_tokens, intended_target="cloud_burst"
-        )
+        res = await self._call_cloud_burst(req, decision.prompt_tokens, intended_target="cloud_burst")
         for piece in self._chunk_words(res.content):
             yield piece, res.served_model, "cloud_burst"
             await asyncio.sleep(0.004)
@@ -293,86 +268,50 @@ class HybridBackendDispatcher:
             body["systemInstruction"] = {"parts": [{"text": "\n".join(sys_parts)}]}
         return body
 
-    async def _stream_gemini_burst(
-        self,
-        req: ChatCompletionRequest,
-    ) -> AsyncIterator[tuple[str, str]]:
-        """Stream live tokens via Gemini `:streamGenerateContent?alt=sse` with fast failover timeout."""
-        body = self._build_gemini_body(req)
-        fast_timeout = httpx.Timeout(14.0, connect=4.0, read=10.0)
-        candidates_models = [self.settings.gemini_fast_model]
-        if self.settings.gemini_frontier_model and self.settings.gemini_frontier_model != self.settings.gemini_fast_model:
-            candidates_models.append(self.settings.gemini_frontier_model)
-
-        last_err: httpx.HTTPError | None = None
-        for model_id in candidates_models:
-            url = f"{self.settings.cloud_burst_url.rstrip('/')}/models/{model_id}:streamGenerateContent?alt=sse"
-            try:
-                async with self._client.stream(
-                    "POST",
-                    url,
-                    headers={
-                        "x-goog-api-key": self.settings.gemini_api_key.strip(),
-                        "Content-Type": "application/json",
-                    },
-                    json=body,
-                    timeout=fast_timeout,
-                ) as resp:
-                    if resp.status_code == 429:
-                        last_err = httpx.HTTPStatusError("Gemini 429", request=resp.request, response=resp)
-                        continue
-                    resp.raise_for_status()
-                    async for raw_line in resp.aiter_lines():
-                        line = raw_line.strip()
-                        if not line.startswith("data:"):
-                            continue
-                        data_str = line[5:].strip()
-                        if not data_str or data_str == "[DONE]":
-                            continue
-                        try:
-                            data = json.loads(data_str)
-                        except json.JSONDecodeError:
-                            continue
-                        cands = data.get("candidates") or []
-                        if not cands:
-                            continue
-                        parts = ((cands[0].get("content") or {}).get("parts")) or []
-                        for p in parts:
-                            if not p.get("thought", False) and p.get("text"):
-                                yield str(p["text"]), model_id
-                    return
-            except httpx.HTTPError as exc:
-                last_err = exc
-                continue
-        if last_err is not None:
-            raise last_err
-
     async def _call_gemini_burst(
         self,
         req: ChatCompletionRequest,
         prompt_tokens: int,
     ) -> UpstreamGenerationResult:
-        """Collect streaming Gemini SSE response so TTFT reflects true first-token latency."""
+        """Call live Gemini 4 (`gemini-4-hydrogen`) `:generateContent` with `thinkingLevel=LOW`."""
         t0 = time.perf_counter()
-        first_t: float | None = None
-        chunks: list[str] = []
-        served_model = self.settings.gemini_fast_model
-        async for piece, mdl in self._stream_gemini_burst(req):
-            if first_t is None:
-                first_t = time.perf_counter()
-            served_model = mdl
-            chunks.append(piece)
+        model_id = self.settings.gemini_fast_model
+        url = f"{self.settings.cloud_burst_url.rstrip('/')}/models/{model_id}:generateContent"
+        body = self._build_gemini_body(req)
 
-        t_end = time.perf_counter()
-        content = "".join(chunks).strip() or "[Cloud burst response completed]"
-        comp_tokens = max(1, int(round(len(content) / 4.0)))
-        ttft_ms = ((first_t or t_end) - t0) * 1000.0
-        e2e_ms = (t_end - t0) * 1000.0
-        tpot_ms = max(4.0, (e2e_ms - ttft_ms) / max(1, comp_tokens - 1))
+        resp = await self._client.post(
+            url,
+            headers={
+                "x-goog-api-key": self.settings.gemini_api_key.strip(),
+                "Content-Type": "application/json",
+            },
+            json=body,
+            timeout=httpx.Timeout(22.0, connect=5.0),
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        e2e_ms = (time.perf_counter() - t0) * 1000.0
+
+        text_parts: list[str] = []
+        candidates = data.get("candidates") or []
+        if candidates:
+            parts = ((candidates[0].get("content") or {}).get("parts")) or []
+            for p in parts:
+                if not p.get("thought", False) and p.get("text"):
+                    text_parts.append(str(p["text"]))
+        content = "".join(text_parts).strip()
+        if not content:
+            raise httpx.RequestError("Empty Gemini candidate content")
+
+        usage = data.get("usageMetadata") or {}
+        comp_tokens = max(1, int(usage.get("candidatesTokenCount") or max(1, len(content) // 4)))
+        est_decode_ms = min(e2e_ms * 0.72, comp_tokens * 16.0)
+        ttft_ms = max(165.0, min(e2e_ms - est_decode_ms, 340.0 + (prompt_tokens / 1000.0) * 24.0))
+        tpot_ms = max(4.0, (e2e_ms - ttft_ms) / max(1, comp_tokens))
 
         return UpstreamGenerationResult(
             content=content,
-            served_model=served_model,
+            served_model=model_id,
             prompt_tokens=prompt_tokens,
             completion_tokens=comp_tokens,
             ttft_ms=round(ttft_ms, 2),

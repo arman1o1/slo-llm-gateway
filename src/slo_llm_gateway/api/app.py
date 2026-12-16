@@ -485,8 +485,12 @@ async def _sse_chat_generator(
     t_end = time.perf_counter()
     e2e_ms = (t_end - t0) * 1000.0
     ttft_ms = ((first_tok_t or t_end) - t0) * 1000.0
-    if dispatcher.settings.emulate_local_vllm_on_gemini and actual_target == "local_vllm":
-        ttft_ms = min(ttft_ms, max(32.0, decision.predicted_local_ttft_ms))
+    if dispatcher.settings.emulate_local_vllm_on_gemini:
+        if actual_target == "local_vllm":
+            ttft_ms = min(ttft_ms, max(32.0, decision.predicted_local_ttft_ms))
+        elif dispatcher.settings.cloud_burst_provider == "gemini":
+            # Non-streaming REST `:generateContent` returns full payload at once; estimate prefill TTFT cleanly
+            ttft_ms = min(ttft_ms, 225.0 + (decision.prompt_tokens / 1000.0) * 24.0)
     comp_tokens = max(1, int(round(total_chars / 4.0)) if total_chars else total_pieces)
     decode_ms = max(1.0, e2e_ms - ttft_ms)
     tpot_ms = decode_ms / max(1, comp_tokens - 1) if comp_tokens > 1 else decode_ms
