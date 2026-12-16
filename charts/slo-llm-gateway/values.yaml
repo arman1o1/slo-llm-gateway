@@ -1,0 +1,120 @@
+nameOverride: ""
+fullnameOverride: ""
+
+gateway:
+  replicaCount: 2
+  image:
+    repository: ghcr.io/armanaartiya/slo-llm-gateway
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 8080
+    annotations:
+      prometheus.io/scrape: "true"
+      prometheus.io/port: "8080"
+      prometheus.io/path: "/metrics"
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "512Mi"
+    limits:
+      cpu: "2000m"
+      memory: "1Gi"
+  secrets:
+    existingSecretName: "slo-llm-gateway-secrets"
+    geminiApiKeyKey: "GEMINI_API_KEY"
+    openaiApiKeyKey: "OPENAI_API_KEY"
+    redisUrlKey: "REDIS_URL"
+  config:
+    environment: "production"
+    routingPolicy: "kv_slo_aware"
+    # Defaults to in-cluster vLLM Service URL when empty
+    localVllmUrl: ""
+    localVllmModel: "Qwen/Qwen4-35B-A3B-FP8"
+    localSpeculativeDraftModel: "Qwen/Qwen3.5-0.8B"
+    localVllmEnabled: true
+    cloudBurstProvider: "gemini"
+    cloudBurstUrl: "https://generativelanguage.googleapis.com/v1beta"
+    geminiFastModel: "gemini-4-hydrogen"
+    geminiFrontierModel: "gemini-4-neon"
+    openaiBurstModel: "gpt-6.2-sol"
+    anthropicBurstModel: "claude-haiku-5-5"
+    interactiveTtftSloMs: "550.0"
+    standardTtftSloMs: "1200.0"
+    batchTtftSloMs: "3500.0"
+    tpotSloMs: "45.0"
+    kvHighWatermark: "0.78"
+    kvCriticalWatermark: "0.90"
+    heavyPrefillTokenThreshold: "2048"
+    mediumPrefillTokenThreshold: "768"
+    queueDepthSpillThreshold: "8"
+    localVllmKvCapacityTokens: "32768"
+    metricsPollIntervalSec: "0.25"
+    localGpuHourlyUsd: "0.85"
+    cloudBurstInputPer1mUsd: "0.50"
+    cloudBurstOutputPer1mUsd: "1.50"
+    tenantRpmLimit: "240"
+    tenantTpmLimit: "400000"
+    cbFailureThreshold: "4"
+    cbRecoveryBaseSec: "2.0"
+    cbRecoveryMaxSec: "30.0"
+    upstreamTimeoutSec: "45.0"
+
+vllm:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: vllm/vllm-openai
+    tag: "latest"
+    pullPolicy: IfNotPresent
+  model: "Qwen/Qwen4-35B-A3B-FP8"
+  gpuCount: 1
+  tensorParallelSize: 1
+  maxModelLen: 32768
+  maxNumBatchedTokens: 8192
+  gpuMemoryUtilization: "0.92"
+  shmSizeLimit: "16Gi"
+  speculativeDecoding:
+    enabled: true
+    draftModel: "Qwen/Qwen3.5-0.8B"
+    numSpeculativeTokens: 5
+  hfSecret:
+    existingSecretName: "slo-llm-gateway-secrets"
+    hfTokenKey: "HF_TOKEN"
+  service:
+    type: ClusterIP
+    port: 8001
+  resources:
+    requests:
+      cpu: "4000m"
+      memory: "24Gi"
+    limits:
+      cpu: "8000m"
+      memory: "48Gi"
+  tolerations:
+    - key: "nvidia.com/gpu"
+      operator: "Exists"
+      effect: "NoSchedule"
+  nodeSelector: {}
+
+keda:
+  enabled: true
+  pollingInterval: 10
+  cooldownPeriod: 180
+  minReplicaCount: 1
+  maxReplicaCount: 6
+  prometheusServerAddress: "http://kube-prometheus-stack-prometheus.monitoring.svc:9090"
+  prefillTokensThreshold: "16384"
+  kvCacheUsageThreshold: "0.78"
+
+pdb:
+  enabled: true
+  minAvailable: 1
+
+monitoring:
+  serviceMonitorEnabled: true
+  scrapeInterval: "5s"
+  scrapeTimeout: "4s"
+  additionalLabels:
+    release: kube-prometheus-stack

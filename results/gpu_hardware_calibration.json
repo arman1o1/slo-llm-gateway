@@ -1,0 +1,5 @@
+{
+  "prefill_tokens_per_sec": 994.1,
+  "decode_base_tpot_ms": 59.09,
+  "kv_capacity_tokens": 32768
+}

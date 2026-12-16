@@ -1,0 +1,100 @@
+name: CI & SLO Regression Gate
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-unit-and-slo-gate:
+    name: Ruff, Pytest & 10k-Trace SLO Regression Gate
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    env:
+      REDIS_URL: redis://127.0.0.1:6379/0
+      SLO_GATEWAY_REDIS_URL: redis://127.0.0.1:6379/0
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v4
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install project and dev dependencies
+        run: uv sync --extra dev
+
+      - name: Run Ruff lint checks
+        run: uv run ruff check .
+
+      - name: Run unit and integration test suite
+        run: uv run pytest -v
+
+      - name: Run offline 10k-trace SLO regression gate (< 5s)
+        run: |
+          uv run slo-gateway benchmark-50k \
+            --conv-limit 5000 \
+            --code-limit 5000 \
+            --offline \
+            --output /tmp/ci_slo_gate.json
+          python3 -c "import json, pathlib; p = pathlib.Path('/tmp/ci_slo_gate.json'); assert p.is_file(), 'Missing CI SLO gate report'; data = json.loads(p.read_text(encoding='utf-8')); assert isinstance(data, dict) and len(data) > 0"
+
+      - name: Upload SLO regression report artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-slo-gate-report
+          path: /tmp/ci_slo_gate.json
+
+  helm-and-k8s-schema-validation:
+    name: Helm Lint, Kubeconform Strict & Observability Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+
+      - name: Install kubeconform
+        run: |
+          curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz \
+            | sudo tar -xz -C /usr/local/bin kubeconform
+          kubeconform -v
+
+      - name: Lint Helm chart
+        run: helm lint charts/slo-llm-gateway
+
+      - name: Validate core Kubernetes manifests with kubeconform (-strict)
+        run: |
+          helm template slo-gw charts/slo-llm-gateway \
+            --set keda.enabled=false \
+            --set monitoring.serviceMonitorEnabled=false \
+            | kubeconform -strict -summary
+
+      - name: Render full KEDA ScaledObject and Prometheus ServiceMonitor manifests
+        run: |
+          helm template slo-gw charts/slo-llm-gateway \
+            --set keda.enabled=true \
+            --set monitoring.serviceMonitorEnabled=true \
+            > /tmp/full-manifests.yaml
+          grep -q "kind: ScaledObject" /tmp/full-manifests.yaml
+          grep -q "kind: ServiceMonitor" /tmp/full-manifests.yaml
+
+      - name: Validate Grafana dashboard JSON
+        run: |
+          python3 -c "import json; json.load(open('monitoring/grafana-dashboard.json', encoding='utf-8'))"

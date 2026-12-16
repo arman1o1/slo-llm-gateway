@@ -1,0 +1,128 @@
+{
+  "benchmark": "azure_llm_inference_trace_2024_paged_kv",
+  "trace_summary": {
+    "total_requests": 50000,
+    "conv_requests": 25000,
+    "code_requests": 25000,
+    "speedup_factor": 2.5,
+    "offline": false,
+    "duration_sec": 422.115,
+    "offered_rps": 118.451,
+    "total_context_tokens": 100164479,
+    "total_generated_tokens": 3546665,
+    "trace_load_sec": 3.4974
+  },
+  "hardware_calibration": {
+    "prefill_tokens_per_sec": 11500.0,
+    "max_chunked_prefill_tokens": 2048,
+    "decode_base_tpot_ms": 14.2,
+    "decode_batch_slope_ms": 0.35,
+    "kv_capacity_tokens": 32768,
+    "kv_block_size": 16,
+    "preemption_recompute_overhead_ms": 240.0,
+    "cloud_base_ttft_ms": 195.0,
+    "cloud_prefill_ms_per_1k": 22.0,
+    "cloud_tpot_ms": 15.5,
+    "local_gpu_hourly_usd": 0.85,
+    "cloud_input_per_1m_usd": 0.5,
+    "cloud_output_per_1m_usd": 1.5,
+    "local_replicas": null
+  },
+  "slo_targets_ms": {
+    "interactive_ttft_slo_ms": 550.0,
+    "standard_ttft_slo_ms": 1200.0,
+    "batch_ttft_slo_ms": 3500.0,
+    "tpot_slo_ms": 45.0
+  },
+  "policies": {
+    "local_only": {
+      "policy": "local_only",
+      "total_requests": 50000,
+      "duration_sec": 422.115,
+      "offered_rps": 118.451,
+      "local_routed_pct": 100.0,
+      "cloud_spilled_pct": 0.0,
+      "cloud_spilled_token_pct": 0.0,
+      "ttft_p50_ms": 36356.8,
+      "ttft_p95_ms": 73293.04,
+      "ttft_p99_ms": 83009.64,
+      "ttft_p99_ci95_ms": [
+        82535.754,
+        84881.074
+      ],
+      "tpot_p50_ms": 16.3,
+      "tpot_p95_ms": 18.05,
+      "slo_attainment_pct": 2.17,
+      "interactive_slo_attainment_pct": 1.3,
+      "kv_preemptions_total": 1380,
+      "peak_kv_usage_pct": 100.0,
+      "total_cost_usd": 2.701,
+      "cost_per_1m_tokens_usd": 0.026,
+      "pure_cloud_cost_per_1m_tokens_usd": 0.5342,
+      "cost_savings_vs_cloud_pct": 95.12
+    },
+    "queue_depth_spill": {
+      "policy": "queue_depth_spill",
+      "total_requests": 50000,
+      "duration_sec": 422.115,
+      "offered_rps": 118.451,
+      "local_routed_pct": 84.21,
+      "cloud_spilled_pct": 15.79,
+      "cloud_spilled_token_pct": 15.65,
+      "ttft_p50_ms": 892.41,
+      "ttft_p95_ms": 2503.05,
+      "ttft_p99_ms": 3227.5,
+      "ttft_p99_ci95_ms": [
+        3184.078,
+        3262.264
+      ],
+      "tpot_p50_ms": 16.3,
+      "tpot_p95_ms": 17.7,
+      "slo_attainment_pct": 59.48,
+      "interactive_slo_attainment_pct": 39.91,
+      "kv_preemptions_total": 1009,
+      "peak_kv_usage_pct": 100.0,
+      "total_cost_usd": 10.9437,
+      "cost_per_1m_tokens_usd": 0.1055,
+      "pure_cloud_cost_per_1m_tokens_usd": 0.5342,
+      "cost_savings_vs_cloud_pct": 80.25
+    },
+    "kv_slo_aware": {
+      "policy": "kv_slo_aware",
+      "total_requests": 50000,
+      "duration_sec": 422.115,
+      "offered_rps": 118.451,
+      "local_routed_pct": 90.07,
+      "cloud_spilled_pct": 9.93,
+      "cloud_spilled_token_pct": 19.24,
+      "ttft_p50_ms": 291.99,
+      "ttft_p95_ms": 843.69,
+      "ttft_p99_ms": 1135.74,
+      "ttft_p99_ci95_ms": [
+        1118.584,
+        1146.986
+      ],
+      "tpot_p50_ms": 16.3,
+      "tpot_p95_ms": 17.7,
+      "slo_attainment_pct": 99.48,
+      "interactive_slo_attainment_pct": 98.59,
+      "kv_preemptions_total": 0,
+      "peak_kv_usage_pct": 90.92,
+      "total_cost_usd": 12.7146,
+      "cost_per_1m_tokens_usd": 0.1226,
+      "pure_cloud_cost_per_1m_tokens_usd": 0.5342,
+      "cost_savings_vs_cloud_pct": 77.05
+    }
+  },
+  "simulation_runtimes_sec": {
+    "local_only": 0.5863,
+    "queue_depth_spill": 0.5538,
+    "kv_slo_aware": 0.6842
+  },
+  "invariants_verified": {
+    "beats_local_only_slo": true,
+    "beats_queue_depth_spill_slo": true,
+    "reduces_preemptions_vs_baselines": true,
+    "beats_pure_cloud_cost": true
+  }
+}

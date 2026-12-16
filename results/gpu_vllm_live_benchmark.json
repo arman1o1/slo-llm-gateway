@@ -1,0 +1,117 @@
+{
+  "benchmark": "live_gpu_vllm_paired_azure_burst",
+  "timestamp_utc": "2026-12-16T05:03:14.034213+00:00",
+  "gpu_name": "Tesla T4",
+  "vram_total_mib": 15360.0,
+  "model": "Qwen/Qwen3-4B-Instruct-2507",
+  "vllm_flags": {
+    "enable_chunked_prefill": true,
+    "max_num_batched_tokens": 2048,
+    "max_num_seqs": 24,
+    "num_gpu_blocks_override": 320,
+    "kv_capacity_tokens": 5120
+  },
+  "hardware_calibration": {
+    "prefill_tokens_per_sec": 994.1,
+    "decode_base_tpot_ms": 59.09
+  },
+  "requests_per_policy": 120,
+  "total_requests_executed": 360,
+  "policies": {
+    "local_only": {
+      "policy": "local_only",
+      "total_requests": 120,
+      "duration_sec": 105.42,
+      "offered_rps": 1.14,
+      "local_routed_pct": 100.0,
+      "cloud_spilled_pct": 0.0,
+      "cloud_spilled_token_pct": 0.0,
+      "ttft_p50_ms": 45033.5,
+      "ttft_p95_ms": 45143.54,
+      "ttft_p99_ms": 45163.33,
+      "ttft_p99_ci95_ms": [
+        45144.43,
+        45180.82
+      ],
+      "tpot_p50_ms": 2.0,
+      "tpot_p95_ms": 1216.23,
+      "slo_attainment_pct": 0.0,
+      "interactive_slo_attainment_pct": 0.0,
+      "kv_preemptions_total": 0,
+      "peak_kv_usage_pct": 95.61,
+      "total_cost_usd": 0.02489,
+      "cost_per_1m_tokens_usd": 0.1266,
+      "pure_cloud_cost_per_1m_tokens_usd": 0.5055,
+      "cost_savings_vs_cloud_pct": 74.95
+    },
+    "queue_depth_spill": {
+      "policy": "queue_depth_spill",
+      "total_requests": 120,
+      "duration_sec": 77.84,
+      "offered_rps": 1.54,
+      "local_routed_pct": 24.17,
+      "cloud_spilled_pct": 75.83,
+      "cloud_spilled_token_pct": 76.55,
+      "ttft_p50_ms": 315.82,
+      "ttft_p95_ms": 18382.53,
+      "ttft_p99_ms": 22247.79,
+      "ttft_p99_ci95_ms": [
+        18663.71,
+        23537.92
+      ],
+      "tpot_p50_ms": 18.84,
+      "tpot_p95_ms": 1517.5,
+      "slo_attainment_pct": 75.83,
+      "interactive_slo_attainment_pct": 78.43,
+      "kv_preemptions_total": 0,
+      "peak_kv_usage_pct": 98.75,
+      "total_cost_usd": 0.09895,
+      "cost_per_1m_tokens_usd": 0.4938,
+      "pure_cloud_cost_per_1m_tokens_usd": 0.5244,
+      "cost_savings_vs_cloud_pct": 5.83
+    },
+    "kv_slo_aware": {
+      "policy": "kv_slo_aware",
+      "total_requests": 120,
+      "duration_sec": 59.51,
+      "offered_rps": 2.02,
+      "local_routed_pct": 38.33,
+      "cloud_spilled_pct": 61.67,
+      "cloud_spilled_token_pct": 87.78,
+      "ttft_p50_ms": 335.09,
+      "ttft_p95_ms": 1140.0,
+      "ttft_p99_ms": 1593.11,
+      "ttft_p99_ci95_ms": [
+        1125.88,
+        1687.41
+      ],
+      "tpot_p50_ms": 21.76,
+      "tpot_p95_ms": 96.36,
+      "slo_attainment_pct": 87.5,
+      "interactive_slo_attainment_pct": 74.51,
+      "kv_preemptions_total": 0,
+      "peak_kv_usage_pct": 21.94,
+      "total_cost_usd": 0.10515,
+      "cost_per_1m_tokens_usd": 0.5247,
+      "pure_cloud_cost_per_1m_tokens_usd": 0.5244,
+      "cost_savings_vs_cloud_pct": -0.07
+    }
+  },
+  "gpu_utilization_by_policy": {
+    "local_only": {
+      "mean_gpu_util_pct": 99.37,
+      "peak_gpu_util_pct": 100.0,
+      "peak_vram_mib": 11025.0
+    },
+    "queue_depth_spill": {
+      "mean_gpu_util_pct": 98.92,
+      "peak_gpu_util_pct": 100.0,
+      "peak_vram_mib": 11025.0
+    },
+    "kv_slo_aware": {
+      "mean_gpu_util_pct": 74.89,
+      "peak_gpu_util_pct": 100.0,
+      "peak_vram_mib": 11025.0
+    }
+  }
+}

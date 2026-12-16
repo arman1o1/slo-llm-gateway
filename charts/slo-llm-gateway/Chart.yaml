@@ -1,0 +1,17 @@
+apiVersion: v2
+name: slo-llm-gateway
+description: KV-pressure-aware hybrid LLM inference gateway with self-hosted vLLM, cloud burst spillover, and KEDA token-pressure autoscaling.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - llm
+  - vllm
+  - keda
+  - gateway
+  - slo
+  - inference
+  - kubernetes
+maintainers:
+  - name: Arman Aartiya
+    email: armaanaartiya@gmail.com

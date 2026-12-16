@@ -1,0 +1,128 @@
+{{- if .Values.vllm.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "slo-llm-gateway.fullname" . }}-vllm
+  labels:
+    {{- include "slo-llm-gateway.labels" . | nindent 4 }}
+    app.kubernetes.io/component: vllm
+spec:
+  {{- if not .Values.keda.enabled }}
+  replicas: {{ .Values.vllm.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "slo-llm-gateway.vllmSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "slo-llm-gateway.labels" . | nindent 8 }}
+        {{- include "slo-llm-gateway.vllmSelectorLabels" . | nindent 8 }}
+    spec:
+      {{- with .Values.vllm.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.vllm.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      volumes:
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: {{ .Values.vllm.shmSizeLimit | quote }}
+        - name: hf-cache
+          emptyDir: {}
+      containers:
+        - name: vllm
+          image: "{{ .Values.vllm.image.repository }}:{{ .Values.vllm.image.tag }}"
+          imagePullPolicy: {{ .Values.vllm.image.pullPolicy }}
+          command:
+            - "vllm"
+            - "serve"
+          args:
+            - {{ .Values.vllm.model | quote }}
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - {{ .Values.vllm.service.port | toString | quote }}
+            - "--tensor-parallel-size"
+            - {{ .Values.vllm.tensorParallelSize | toString | quote }}
+            - "--max-model-len"
+            - {{ .Values.vllm.maxModelLen | toString | quote }}
+            - "--enable-chunked-prefill"
+            - "--max-num-batched-tokens"
+            - {{ .Values.vllm.maxNumBatchedTokens | toString | quote }}
+            - "--gpu-memory-utilization"
+            - {{ .Values.vllm.gpuMemoryUtilization | toString | quote }}
+            {{- if .Values.vllm.speculativeDecoding.enabled }}
+            - "--speculative-config"
+            - {{ printf "{\"model\":%q,\"num_speculative_tokens\":%d}" .Values.vllm.speculativeDecoding.draftModel (int .Values.vllm.speculativeDecoding.numSpeculativeTokens) | quote }}
+            {{- end }}
+          env:
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.vllm.hfSecret.existingSecretName | quote }}
+                  key: {{ .Values.vllm.hfSecret.hfTokenKey | quote }}
+                  optional: true
+          ports:
+            - name: http-vllm
+              containerPort: {{ .Values.vllm.service.port }}
+              protocol: TCP
+          volumeMounts:
+            - name: dshm
+              mountPath: /dev/shm
+            - name: hf-cache
+              mountPath: /root/.cache/huggingface
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http-vllm
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http-vllm
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http-vllm
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: {{ .Values.vllm.resources.requests.cpu | quote }}
+              memory: {{ .Values.vllm.resources.requests.memory | quote }}
+              nvidia.com/gpu: {{ .Values.vllm.gpuCount }}
+            limits:
+              cpu: {{ .Values.vllm.resources.limits.cpu | quote }}
+              memory: {{ .Values.vllm.resources.limits.memory | quote }}
+              nvidia.com/gpu: {{ .Values.vllm.gpuCount }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "slo-llm-gateway.fullname" . }}-vllm
+  labels:
+    {{- include "slo-llm-gateway.labels" . | nindent 4 }}
+    app.kubernetes.io/component: vllm
+spec:
+  type: {{ .Values.vllm.service.type }}
+  ports:
+    - port: {{ .Values.vllm.service.port }}
+      targetPort: http-vllm
+      protocol: TCP
+      name: http-vllm
+  selector:
+    {{- include "slo-llm-gateway.vllmSelectorLabels" . | nindent 4 }}
+{{- end }}

@@ -1,0 +1,125 @@
+groups:
+  - name: slo_llm_gateway_recording_rules
+    interval: 15s
+    rules:
+      - record: gateway:ttft_p99_seconds:rate5m
+        expr: histogram_quantile(0.99, sum by (le, tier, policy) (rate(gateway_ttft_seconds_bucket[5m])))
+
+      - record: gateway:ttft_p95_seconds:rate5m
+        expr: histogram_quantile(0.95, sum by (le, tier, policy) (rate(gateway_ttft_seconds_bucket[5m])))
+
+      - record: gateway:tpot_p99_seconds:rate5m
+        expr: histogram_quantile(0.99, sum by (le, route, tier) (rate(gateway_tpot_seconds_bucket[5m])))
+
+      - record: gateway:cloud_spill_ratio:rate5m
+        expr: >-
+          sum(rate(gateway_route_decisions_total{route!="local_vllm"}[5m]))
+          / clamp_min(sum(rate(gateway_route_decisions_total[5m])), 1e-9)
+
+      - record: gateway:slo_violation_ratio:rate5m
+        expr: >-
+          sum by (tier, policy) (rate(gateway_slo_violations_total[5m]))
+          / clamp_min(sum by (tier, policy) (rate(gateway_ttft_seconds_count[5m])), 1e-9)
+
+  - name: slo_llm_gateway_slo_alerts
+    interval: 15s
+    rules:
+      - alert: InteractiveTTFTSLOBreach
+        expr: >-
+          histogram_quantile(0.99, sum by (le, policy) (rate(gateway_ttft_seconds_bucket{tier="interactive"}[5m]))) > 0.550
+        for: 2m
+        labels:
+          severity: critical
+          tier: interactive
+          slo: ttft
+        annotations:
+          summary: "Interactive P99 TTFT exceeded 550ms SLO target"
+          description: "Interactive P99 TTFT for policy {{ $labels.policy }} is {{ $value | humanizeDuration }} (target <= 550ms)."
+
+      - alert: StandardTTFTSLOBreach
+        expr: >-
+          histogram_quantile(0.99, sum by (le, policy) (rate(gateway_ttft_seconds_bucket{tier="standard"}[5m]))) > 1.200
+        for: 3m
+        labels:
+          severity: warning
+          tier: standard
+          slo: ttft
+        annotations:
+          summary: "Standard P99 TTFT exceeded 1200ms SLO target"
+          description: "Standard P99 TTFT for policy {{ $labels.policy }} is {{ $value | humanizeDuration }} (target <= 1.2s)."
+
+      - alert: InteractiveTPOTDecodeSLOBreach
+        expr: >-
+          histogram_quantile(0.99, sum by (le, route) (rate(gateway_tpot_seconds_bucket{tier="interactive"}[5m]))) > 0.045
+        for: 2m
+        labels:
+          severity: warning
+          tier: interactive
+          slo: tpot
+        annotations:
+          summary: "Interactive P99 TPOT exceeded 45ms/token decode target"
+          description: "Route {{ $labels.route }} decode P99 TPOT is {{ $value | humanizeDuration }} (target <= 45ms/tok)."
+
+      - alert: SLOViolationErrorBudgetFastBurn
+        expr: >-
+          (
+            sum by (tier, policy) (rate(gateway_slo_violations_total[5m]))
+            / clamp_min(sum by (tier, policy) (rate(gateway_ttft_seconds_count[5m])), 1e-9)
+          ) > 0.02
+        for: 2m
+        labels:
+          severity: critical
+          slo: error_budget
+        annotations:
+          summary: "SLO violation ratio above 2% fast-burn threshold"
+          description: "Tier {{ $labels.tier }} under policy {{ $labels.policy }} has a 5m violation rate of {{ $value | humanizePercentage }}."
+
+      - alert: VLLMKVCacheCriticalWatermark
+        expr: avg(gateway_vllm_kv_cache_usage_ratio) > 0.90
+        for: 1m
+        labels:
+          severity: critical
+          component: vllm
+        annotations:
+          summary: "Self-hosted vLLM KV-cache occupancy above 90% critical watermark"
+          description: "Average KV-cache usage ratio is {{ $value | humanizePercentage }}; head-of-line prefill blocking and block preemptions are imminent."
+
+      - alert: VLLMHighWaitingQueueAndPreemptions
+        expr: avg(gateway_vllm_waiting_requests) > 12 or increase(gateway_vllm_preemptions_total[5m]) > 5
+        for: 1m
+        labels:
+          severity: warning
+          component: vllm
+        annotations:
+          summary: "vLLM scheduler queue buildup or KV block preemption spike"
+          description: "vLLM waiting queue or 5m KV block preemptions exceeded healthy serving envelope; verify KEDA scale-out and cloud spillover."
+
+      - alert: InflightPrefillTokenBurstSustained
+        expr: sum(gateway_inflight_prefill_tokens) > 32768
+        for: 2m
+        labels:
+          severity: warning
+          component: gateway
+        annotations:
+          summary: "Sustained in-flight prefill token pressure (>32k tokens)"
+          description: "Total in-flight prefill demand ({{ $value }} tokens) exceeds single-replica KV budget; KEDA ScaledObject should trigger horizontal vLLM scale-out."
+
+      - alert: CloudBurstHourlySpendAnomaly
+        expr: sum(rate(gateway_hybrid_cost_usd_total{route!="local_vllm"}[15m])) * 3600 > 15.0
+        for: 5m
+        labels:
+          severity: warning
+          component: finops
+        annotations:
+          summary: "Cloud burst spillover burn rate exceeds $15/hr"
+          description: "15m annualized cloud burst API spend rate is ${{ printf \"%.2f\" $value }}/hr across managed burst endpoints."
+
+      - alert: DCGMGPUMemoryBandwidthBoundSaturation
+        expr: avg(DCGM_FI_DEV_DRAM_ACTIVE) > 0.85 and max(DCGM_FI_DEV_FB_USED) > 22000
+        for: 2m
+        labels:
+          severity: warning
+          component: gpu-dcgm
+        annotations:
+          summary: "GPU HBM bandwidth (>85%) and VRAM framebuffer near saturation"
+          description: "DCGM reports memory-bandwidth-bound decode saturation alongside high framebuffer footprint; reduce max_num_batched_tokens or spill heavy prefills."

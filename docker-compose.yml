@@ -1,0 +1,149 @@
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: slo-llm-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      SLO_GATEWAY_ENVIRONMENT: "production"
+      SLO_GATEWAY_ROUTING_POLICY: "kv_slo_aware"
+      SLO_GATEWAY_LOCAL_VLLM_URL: "http://vllm:8001"
+      SLO_GATEWAY_LOCAL_VLLM_MODEL: "Qwen/Qwen4-35B-A3B-FP8"
+      SLO_GATEWAY_LOCAL_SPECULATIVE_DRAFT_MODEL: "Qwen/Qwen3.5-0.8B"
+      SLO_GATEWAY_LOCAL_VLLM_ENABLED: "${SLO_GATEWAY_LOCAL_VLLM_ENABLED:-true}"
+      SLO_GATEWAY_CLOUD_BURST_PROVIDER: "${SLO_GATEWAY_CLOUD_BURST_PROVIDER:-gemini}"
+      SLO_GATEWAY_GEMINI_FAST_MODEL: "gemini-4-hydrogen"
+      SLO_GATEWAY_GEMINI_FRONTIER_MODEL: "gemini-4-neon"
+      SLO_GATEWAY_OPENAI_BURST_MODEL: "gpt-6.2-sol"
+      SLO_GATEWAY_ANTHROPIC_BURST_MODEL: "claude-haiku-5-5"
+      SLO_GATEWAY_INTERACTIVE_TTFT_SLO_MS: "550.0"
+      SLO_GATEWAY_STANDARD_TTFT_SLO_MS: "1200.0"
+      SLO_GATEWAY_BATCH_TTFT_SLO_MS: "3500.0"
+      SLO_GATEWAY_TPOT_SLO_MS: "45.0"
+      SLO_GATEWAY_KV_HIGH_WATERMARK: "0.78"
+      SLO_GATEWAY_KV_CRITICAL_WATERMARK: "0.90"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      REDIS_URL: "redis://redis:6379/0"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/app/.venv/bin/python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=3).read()",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: slo-llm-redis
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  vllm:
+    image: vllm/vllm-openai:latest
+    container_name: slo-llm-vllm
+    profiles: ["gpu"]
+    ipc: host
+    ports:
+      - "8001:8001"
+    environment:
+      HF_TOKEN: "${HF_TOKEN:-}"
+    command:
+      - "Qwen/Qwen4-35B-A3B-FP8"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8001"
+      - "--max-model-len"
+      - "32768"
+      - "--enable-chunked-prefill"
+      - "--max-num-batched-tokens"
+      - "8192"
+      - "--gpu-memory-utilization"
+      - "0.92"
+      - "--speculative-config"
+      - '{"model":"Qwen/Qwen3.5-0.8B","num_speculative_tokens":5}'
+    volumes:
+      - hf_cache:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  dcgm-exporter:
+    image: nvcr.io/nvidia/k8s/dcgm-exporter:3.3.8-3.6.0-ubuntu22.04
+    container_name: slo-llm-dcgm
+    profiles: ["gpu"]
+    cap_add:
+      - SYS_ADMIN
+    ports:
+      - "9400:9400"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: slo-llm-prometheus
+    ports:
+      - "9090:9090"
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      - gateway
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: slo-llm-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Admin"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana-dashboard.json:/var/lib/grafana/dashboards/slo-llm-gateway.json:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  hf_cache:
+  prometheus_data:
+  grafana_data:

@@ -1,0 +1,41 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+  external_labels:
+    cluster: "slo-llm-gateway"
+    environment: "production"
+
+rule_files:
+  - "alerts.yml"
+
+scrape_configs:
+  - job_name: "slo-llm-gateway"
+    metrics_path: "/metrics"
+    scrape_interval: 5s
+    static_configs:
+      - targets:
+          - "gateway:8080"
+        labels:
+          service: "slo-llm-gateway"
+          component: "gateway"
+
+  - job_name: "vllm-local"
+    metrics_path: "/metrics"
+    scrape_interval: 5s
+    static_configs:
+      - targets:
+          - "vllm:8001"
+        labels:
+          service: "vllm-openai"
+          component: "vllm"
+          model: "Qwen/Qwen4-35B-A3B-FP8"
+
+  - job_name: "dcgm-exporter"
+    metrics_path: "/metrics"
+    scrape_interval: 5s
+    static_configs:
+      - targets:
+          - "dcgm-exporter:9400"
+        labels:
+          service: "nvidia-dcgm-exporter"
+          component: "gpu-telemetry"

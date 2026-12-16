@@ -1,0 +1,52 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "slo-llm-gateway"
+version = "0.1.0"
+description = "KV-pressure-aware hybrid LLM inference gateway and Kubernetes/KEDA control plane routing bursty workloads across self-hosted vLLM and cloud burst APIs."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Arman Aartiya", email = "armaanaartiya@gmail.com" }]
+dependencies = [
+    "fastapi>=0.115.0",
+    "httpx[http2]>=0.27.2",
+    "numpy>=2.0.0",
+    "opentelemetry-api>=1.27.0",
+    "opentelemetry-instrumentation-fastapi>=0.48b0",
+    "opentelemetry-sdk>=1.27.0",
+    "prometheus-client>=0.21.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.5.2",
+    "redis>=5.1.0",
+    "uvicorn>=0.31.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "respx>=0.21.1",
+    "ruff>=0.7.0",
+]
+
+[project.scripts]
+slo-gateway = "slo_llm_gateway.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/slo_llm_gateway"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]

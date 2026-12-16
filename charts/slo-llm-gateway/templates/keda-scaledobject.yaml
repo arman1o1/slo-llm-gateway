@@ -1,0 +1,47 @@
+{{- if .Values.keda.enabled }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "slo-llm-gateway.fullname" . }}-vllm-scaler
+  labels:
+    {{- include "slo-llm-gateway.labels" . | nindent 4 }}
+    app.kubernetes.io/component: keda-scaler
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "slo-llm-gateway.fullname" . }}-vllm
+  pollingInterval: {{ .Values.keda.pollingInterval }}
+  cooldownPeriod: {{ .Values.keda.cooldownPeriod }}
+  minReplicaCount: {{ .Values.keda.minReplicaCount }}
+  maxReplicaCount: {{ .Values.keda.maxReplicaCount }}
+  advanced:
+    restoreToOriginalReplicaCount: true
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Pods
+              value: 2
+              periodSeconds: 30
+        scaleDown:
+          stabilizationWindowSeconds: 180
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 120
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: {{ .Values.keda.prometheusServerAddress | quote }}
+        metricName: gateway_inflight_prefill_tokens
+        query: sum(gateway_inflight_prefill_tokens)
+        threshold: {{ .Values.keda.prefillTokensThreshold | quote }}
+    - type: prometheus
+      metadata:
+        serverAddress: {{ .Values.keda.prometheusServerAddress | quote }}
+        metricName: gateway_vllm_kv_cache_usage_ratio
+        query: avg(gateway_vllm_kv_cache_usage_ratio)
+        threshold: {{ .Values.keda.kvCacheUsageThreshold | quote }}
+{{- end }}

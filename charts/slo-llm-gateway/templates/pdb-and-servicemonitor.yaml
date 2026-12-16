@@ -1,0 +1,58 @@
+{{- if .Values.pdb.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "slo-llm-gateway.fullname" . }}
+  labels:
+    {{- include "slo-llm-gateway.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  minAvailable: {{ .Values.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "slo-llm-gateway.gatewaySelectorLabels" . | nindent 6 }}
+{{- end }}
+{{- if .Values.monitoring.serviceMonitorEnabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "slo-llm-gateway.fullname" . }}
+  labels:
+    {{- include "slo-llm-gateway.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+    {{- with .Values.monitoring.additionalLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "slo-llm-gateway.gatewaySelectorLabels" . | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: {{ .Values.monitoring.scrapeInterval }}
+      scrapeTimeout: {{ .Values.monitoring.scrapeTimeout }}
+{{- if .Values.vllm.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "slo-llm-gateway.fullname" . }}-vllm
+  labels:
+    {{- include "slo-llm-gateway.labels" . | nindent 4 }}
+    app.kubernetes.io/component: vllm
+    {{- with .Values.monitoring.additionalLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "slo-llm-gateway.vllmSelectorLabels" . | nindent 6 }}
+  endpoints:
+    - port: http-vllm
+      path: /metrics
+      interval: {{ .Values.monitoring.scrapeInterval }}
+      scrapeTimeout: {{ .Values.monitoring.scrapeTimeout }}
+{{- end }}
+{{- end }}
