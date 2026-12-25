@@ -47,6 +47,15 @@ async def test_gateway_sse_streaming_non_streaming_and_prometheus_metrics() -> N
             assert health.status_code == 200
             assert health.json()["status"] == "ok"
 
+            favicon = await client.get("/favicon.ico")
+            assert favicon.status_code == 200
+            assert favicon.headers["content-type"].startswith("image/svg+xml")
+            assert "<svg" in favicon.text
+
+            dashboard = await client.get("/")
+            assert dashboard.status_code == 200
+            assert "data:image/svg+xml,%3Csvg" in dashboard.text
+
             # 1. Short interactive non-streaming request -> local_vllm
             r1 = await client.post(
                 "/v1/chat/completions",

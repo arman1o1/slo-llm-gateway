@@ -35,6 +35,13 @@ from slo_llm_gateway.routing.router import KVPressureSLORouter
 
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 _REPO_ROOT = Path(__file__).resolve().parents[3]
+_FAVICON_SVG = (
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>"
+    "<rect width='32' height='32' rx='6' fill='#0f172a'/>"
+    "<path d='M7 22L14 10L19 18L25 9' stroke='#10b981' stroke-width='3' "
+    "fill='none' stroke-linecap='round' stroke-linejoin='round'/>"
+    "</svg>"
+)
 
 
 def _resolve_repo_subdir(name: str) -> Path:
@@ -401,6 +408,14 @@ def create_app(
             gateway_metadata=meta,
         )
         return JSONResponse(content=resp_obj.model_dump(), headers=route_headers)
+
+    @fastapi_app.get("/favicon.ico", include_in_schema=False)
+    async def serve_favicon() -> Response:
+        return Response(
+            content=_FAVICON_SVG,
+            media_type="image/svg+xml",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
 
     @fastapi_app.get("/", response_class=HTMLResponse)
     async def serve_dashboard() -> HTMLResponse:

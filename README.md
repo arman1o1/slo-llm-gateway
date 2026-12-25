@@ -1,5 +1,9 @@
 # SLO-Aware Hybrid LLM Inference Gateway (`slo-llm-gateway`)
 
+[![CI & SLO Regression Gate](https://github.com/arman1o1/slo-llm-gateway/actions/workflows/ci-slo-gate.yml/badge.svg)](https://github.com/arman1o1/slo-llm-gateway/actions/workflows/ci-slo-gate.yml)
+
+**Live Cloud Run Control Plane (`asia-south1` Mumbai + Upstash TLS Redis):** https://slo-llm-gateway-368792318038.asia-south1.run.app
+
 Production OpenAI-compatible inference gateway and Kubernetes/KEDA serving control plane that prevents **PagedAttention KV-cache preemption thrashing** and **head-of-line prefill stalls** under bursty, fat-tailed LLM traffic.
 
 Routes live streaming `/v1/chat/completions` traffic across self-hosted **`vLLM`** (`Qwen/Qwen4-35B-A3B-FP8` on multi-GPU Kubernetes; verified live on single-GPU `vLLM` with `Qwen/Qwen3-4B-Instruct-2507`) and managed cloud burst tiers (`gemini-4-hydrogen` / `gemini-4-neon`, `gpt-6.2-sol`, `claude-haiku-5-5`), backed by atomic **Redis Lua dual token-bucket (`RPM` + `TPM`) quotas**, **decorrelated-jitter half-open circuit breakers**, **OpenTelemetry** spans, and **Prometheus + Grafana + NVIDIA DCGM** observability.
